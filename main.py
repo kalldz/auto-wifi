@@ -1,4 +1,5 @@
 
+import ctypes
 import time
 import logging
 from pathlib import Path
@@ -24,14 +25,23 @@ if not PASSWORD:
 
 PROBE_URL = "http://neverssl.com/"
 PORTAL_HOST = "developerschool.sch.id"
+MAX_LOGIN_ATTEMPTS = 4
 
 Path("logs").mkdir(exist_ok=True)
 
 logging.basicConfig(
-    filename="logs/wifi.log",
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s"
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.FileHandler("logs/wifi.log", encoding="utf-8"),
+        logging.StreamHandler()
+    ]
 )
+
+
+def show_status(message, warning=False):
+    icon = 0x30 if warning else 0x40
+    ctypes.windll.user32.MessageBoxW(None, message, "Auto WiFi", icon)
 
 
 def check_connection(session):
@@ -69,9 +79,10 @@ def check_connection(session):
 
 def main():
 
-    logging.info("AutoWiFi started")
+    logging.info("AutoWiFi aktif; memantau koneksi internet.")
 
     session = requests.Session()
+    failure_notified = False
 
     while True:
 
@@ -83,34 +94,68 @@ def main():
 
         if portal_url:
 
-            logging.info("Captive portal detected")
+            logging.info("Portal Wi-Fi terdeteksi; mencoba login.")
 
-            try:
-                result = login(
-                    session,
-                    portal_url,
-                    USERNAME,
-                    PASSWORD
-                )
-
+            for attempt in range(1, MAX_LOGIN_ATTEMPTS + 1):
                 logging.info(
-                    "Login POST returned HTTP %s",
-                    result.status_code
+                    "Percobaan login %s/%s.",
+                    attempt,
+                    MAX_LOGIN_ATTEMPTS
                 )
 
-                time.sleep(3)
-
-                verified, _ = check_connection(session)
-
-                if verified:
-                    logging.info("Authentication successful")
-                else:
-                    logging.warning(
-                        "Authentication not confirmed"
+                try:
+                    result = login(
+                        session,
+                        portal_url,
+                        USERNAME,
+                        PASSWORD
                     )
 
-            except Exception as error:
-                logging.exception("Authentication failed: %s", error)
+                    logging.info(
+                        "Permintaan login mendapat respons HTTP %s; memverifikasi akses internet.",
+                        result.status_code
+                    )
+
+                    time.sleep(3)
+
+                    verified, _ = check_connection(session)
+
+                    if verified:
+                        logging.info(
+                            "Login berhasil; koneksi internet terverifikasi. Program akan berhenti."
+                        )
+                        show_status(
+                            "Login Wi-Fi berhasil dan koneksi internet sudah aktif."
+                        )
+                        return
+
+                    logging.warning(
+                        "Login belum terverifikasi pada percobaan %s/%s.",
+                        attempt,
+                        MAX_LOGIN_ATTEMPTS
+                    )
+
+                except Exception:
+                    logging.exception(
+                        "Login gagal pada percobaan %s/%s.",
+                        attempt,
+                        MAX_LOGIN_ATTEMPTS
+                    )
+
+                if attempt < MAX_LOGIN_ATTEMPTS:
+                    time.sleep(3)
+
+            logging.error(
+                "Login gagal setelah %s percobaan; pemantauan dilanjutkan.",
+                MAX_LOGIN_ATTEMPTS
+            )
+            if not failure_notified:
+                show_status(
+                    "Login Wi-Fi gagal setelah 4 percobaan. "
+                    "Pemantauan dilanjutkan; detailnya ada di logs\\wifi.log.",
+                    warning=True
+                )
+                failure_notified = True
 
         time.sleep(30)
 

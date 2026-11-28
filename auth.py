@@ -104,26 +104,4 @@ def login(session, portal_url, username, password):
         allow_redirects=True
     )
 
-    print("\n=== LOGIN DEBUG ===")
-    print("HTTP status:", result.status_code)
-    print("Final URL:", result.url)
-
-    print("Redirect history:")
-    for item in result.history:
-        print(
-            item.status_code,
-            item.url,
-            "->",
-            item.headers.get("Location")
-        )
-
-    soup_result = BeautifulSoup(result.text, "html.parser")
-    page_text = soup_result.get_text(" ", strip=True)
-
-    print("Page title:", soup_result.title.get_text(strip=True)
-          if soup_result.title else "(no title)")
-    print("Response excerpt:", page_text[:500])
-    print("Cookies:", session.cookies.get_dict())
-    print("===================\n")
-
     return result
